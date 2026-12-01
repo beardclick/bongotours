@@ -20,6 +20,12 @@ export async function POST(request:Request){
     const contact=body.contact&&typeof body.contact==='object'?body.contact as Record<string,unknown>:{};
     const customerName=String(contact.customerName??'').trim().slice(0,120),email=String(contact.email??'').trim().toLowerCase().slice(0,254),phone=String(contact.phone??'').trim().slice(0,40);
     if(customerName.length<2||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||phone.length<7)return NextResponse.json({success:false,message:'Revisa tu nombre, correo y teléfono.'},{status:400});
+    const aliasYappy = config.mode === 'sandbox' && config.aliasYappy
+      ? config.aliasYappy
+      : String(body.aliasYappy ?? '').trim();
+    if (!/^6\d{7}$/.test(aliasYappy)) {
+      return NextResponse.json({ success: false, message: 'Escribe el celular registrado en Yappy: 8 dígitos, sin +507.' }, { status: 400 });
+    }
     const [{items,subtotal},db,user]=await Promise.all([priceCheckoutItems(Array.isArray(body.items)?body.items as CheckoutItemInput[]:[]),ensureDatabase(),getChatGPTUser()]);
     const checkoutKey=String(body.checkoutKey??crypto.randomUUID()).trim().slice(0,80),couponCode=String(body.couponCode??'').trim();
     const priorOrders=await db.prepare('SELECT reference FROM bookings WHERE checkout_key=? LIMIT 1').bind(checkoutKey).first();
@@ -37,8 +43,23 @@ export async function POST(request:Request){
     await db.prepare(`INSERT INTO pending_payments (provider,reference,payload,status,created_at) VALUES ('yappy',?,?, 'pending',?)`).bind(orderId,payload,new Date().toISOString()).run();
     const auth=await yappyRequest({merchantId:config.merchantId,urlDomain:config.domain});
     const token=String(auth.body?.token??'');
-    if(!token)throw new Error('Yappy no devolvió el token de autorización del comercio.');
-    const transaction=await yappyRequest({merchantId:config.merchantId,orderId,domain:config.domain,paymentDate:Date.now(),...(config.aliasYappy?{aliasYappy:config.aliasYappy}:{}),ipnUrl:`${site}/api/webhooks/yappy`,discount:Number((coupon?.discount??0).toFixed(2)).toFixed(2),taxes:'0.00',subtotal:Number(subtotal.toFixed(2)).toFixed(2),total:Number(total.toFixed(2)).toFixed(2)},token);
+    const paymentDate = Number(auth.body?.epochTime);
+    if (!token || !Number.isSafeInteger(paymentDate) || paymentDate <= 0) {
+      throw new Error('Yappy no devolvió los datos de autorización del comercio.');
+    }
+    const transaction = await yappyRequest({
+      merchantId: config.merchantId,
+      orderId,
+      domain: config.domain,
+      paymentDate,
+      aliasYappy,
+      ipnUrl: `${site}/api/webhooks/yappy`,
+      shipping: '0.00',
+      discount: (coupon?.discount ?? 0).toFixed(2),
+      taxes: '0.00',
+      subtotal: subtotal.toFixed(2),
+      total: total.toFixed(2),
+    }, token);
     const {transactionId,documentName,token:paymentToken}=transaction.body??{};
     if(!transactionId||!documentName||!paymentToken)throw new Error(String(transaction.status?.description||'Yappy no devolvió los datos necesarios para abrir el pago.'));
     const sdkUrl=config.mode==='sandbox'?'https://bt-cdn-uat.yappycloud.com/v1/cdn/web-component-btn-yappy.js':'https://bt-cdn.yappy.cloud/v1/cdn/web-component-btn-yappy.js';

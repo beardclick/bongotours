@@ -267,7 +267,7 @@ export function CartCheckout({
         sessionStorage.setItem("bongo-pending-yappy", JSON.stringify(pending));
         const response = await fetch("/api/payments/yappy", {
           method: "POST", headers: { "content-type": "application/json" },
-          body: JSON.stringify({ contact: pending.contact, items: compactItems, couponCode: pending.couponCode, checkoutKey: pending.checkoutKey, turnstileToken, liabilityAccepted: true }),
+          body: JSON.stringify({ contact: pending.contact, aliasYappy: raw.aliasYappy, items: compactItems, couponCode: pending.couponCode, checkoutKey: pending.checkoutKey, turnstileToken, liabilityAccepted: true }),
         });
         const data = await response.json() as { success?: boolean; orderId?:string; sdkUrl?:string; body?: { transactionId?: string; documentName?: string; token?: string }; message?: string };
         const button = document.querySelector("btn-yappy") as (HTMLElement & { eventPayment?: (params: { transactionId: string; documentName: string; token: string }) => void }) | null;
@@ -523,6 +523,12 @@ export function CartCheckout({
             )}
             {paymentMethods.yappy && <label className={`pay-method${payMethod === "yappy" ? " is-active" : ""}`}><input type="radio" name="payMethod" checked={payMethod === "yappy"} onChange={() => setPayMethod("yappy")} /><span>Yappy <small>Pago móvil</small></span></label>}
           </div>
+          {payMethod === "yappy" && (
+            <label>
+              Celular registrado en Yappy
+              <input name="aliasYappy" type="tel" inputMode="numeric" pattern="6[0-9]{7}" maxLength={8} placeholder="8 dígitos, sin +507" title="Escribe un celular panameño de 8 dígitos, sin +507" required />
+            </label>
+          )}
           <label className="check-row liability-check">
             <input
               type="checkbox"
