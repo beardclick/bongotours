@@ -5,6 +5,10 @@ import { CART_KEY, type CartItem } from "./booking-widget";
 import { SiteLink as Link } from "./site-link";
 import { TurnstileWidget } from "./turnstile-widget";
 type Method = "cash" | "paguelo" | "paypal" | "yappy";
+type YappyButton = HTMLElement & {
+  isButtonLoading?: boolean;
+  eventPayment?: (params: { transactionId: string; documentName: string; token: string }) => void;
+};
 type AppliedCoupon = {
   code: string;
   discount: number;
@@ -47,12 +51,25 @@ export function CartCheckout({
   const [acceptedLiability, setAcceptedLiability] = useState(false);
   const [waiverOpen, setWaiverOpen] = useState(false);
   const yappyMount=useRef<HTMLDivElement|null>(null);
+  const yappySubmitting = useRef(false);
   useEffect(()=>{
     const mount=yappyMount.current;if(!mount)return;mount.replaceChildren();
     if(payMethod!=='yappy')return;
     void loadYappySdk(yappySdkUrl).catch(error=>setStatus(error instanceof Error?error.message:'No se pudo cargar Yappy.'));
-    const button=document.createElement('btn-yappy');button.setAttribute('theme','blue');button.setAttribute('rounded','true');
-    const onClick=()=>{const form=mount.closest('form');if(form instanceof HTMLFormElement)form.requestSubmit()};
+    const button=document.createElement('btn-yappy') as YappyButton; button.setAttribute('theme','blue');button.setAttribute('rounded','true');
+    const onClick = () => {
+      if (yappySubmitting.current) return;
+      const form = mount.closest('form');
+      const waiver = form?.elements.namedItem('liabilityAccepted');
+      if (waiver instanceof HTMLInputElement && !waiver.checked) {
+        setStatus('Debes aceptar la Liberación de Responsabilidad para continuar.');
+        waiver.focus();
+      } else if (form?.reportValidity()) {
+        form.requestSubmit();
+        return;
+      }
+      queueMicrotask(() => { button.isButtonLoading = false; });
+    };
     const onSuccess=()=>{try{const pending=JSON.parse(sessionStorage.getItem('bongo-pending-yappy')||'null');if(pending?.orderId)window.location.assign(`/orden/pago-yappy?orderId=${encodeURIComponent(pending.orderId)}`)}catch{}};
     const onError=()=>setStatus('Yappy no pudo completar el pago. Puedes intentarlo de nuevo o elegir otro método.');
     button.addEventListener('eventClick',onClick);button.addEventListener('eventSuccess',onSuccess);button.addEventListener('eventError',onError);mount.append(button);
@@ -132,13 +149,32 @@ export function CartCheckout({
   }
   async function confirm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const yappyButton = payMethod === 'yappy'
+      ? yappyMount.current?.querySelector<YappyButton>('btn-yappy')
+      : undefined;
+    if (yappyButton && yappySubmitting.current) return;
+    let paymentOpened = false;
+    if (yappyButton) yappySubmitting.current = true;
+    try {
+      paymentOpened = (await submitCheckout(event.currentTarget)) === true;
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'No pudimos confirmar el pedido.');
+      setChallengeKey((key) => key + 1);
+    } finally {
+      if (yappyButton) {
+        yappySubmitting.current = false;
+        if (!paymentOpened) yappyButton.isButtonLoading = false;
+      }
+    }
+  }
+  async function submitCheckout(form: HTMLFormElement) {
     if (!items.length) return;
     if (!acceptedLiability) {
       setStatus("Debes aceptar la Liberación de Responsabilidad para continuar.");
       return;
     }
     const raw = Object.fromEntries(
-      new FormData(event.currentTarget).entries(),
+      new FormData(form).entries(),
     ) as Record<string, unknown>;
     const contact = {
       customerName: raw.customerName,
@@ -270,17 +306,17 @@ export function CartCheckout({
           body: JSON.stringify({ contact: pending.contact, aliasYappy: raw.aliasYappy, items: compactItems, couponCode: pending.couponCode, checkoutKey: pending.checkoutKey, turnstileToken, liabilityAccepted: true }),
         });
         const data = await response.json() as { success?: boolean; orderId?:string; sdkUrl?:string; body?: { transactionId?: string; documentName?: string; token?: string }; message?: string };
-        const button = document.querySelector("btn-yappy") as (HTMLElement & { eventPayment?: (params: { transactionId: string; documentName: string; token: string }) => void }) | null;
+        const button = yappyMount.current?.querySelector<YappyButton>('btn-yappy');
         if (!response.ok || !data.success || !data.orderId || !data.sdkUrl || !data.body?.transactionId || !data.body.documentName || !data.body.token || !button) {
           sessionStorage.removeItem("bongo-pending-yappy"); setStatus(data.message || "No se pudo iniciar Yappy. Intenta de nuevo."); setChallengeKey((key) => key + 1); return;
         }
         await loadYappySdk(data.sdkUrl);
-        const readyButton=document.querySelector("btn-yappy") as (HTMLElement & { eventPayment?: (params: { transactionId: string; documentName: string; token: string }) => void }) | null;
+        const readyButton=yappyMount.current?.querySelector<YappyButton>('btn-yappy');
         if(!readyButton?.eventPayment)throw new Error('El botón de Yappy no quedó listo. Vuelve a intentarlo.');
         sessionStorage.setItem("bongo-pending-yappy",JSON.stringify({...pending,orderId:data.orderId}));
         readyButton.eventPayment({ transactionId: data.body.transactionId, documentName: data.body.documentName, token: data.body.token });
         setStatus("Aprueba el pago desde tu aplicación Yappy. No cierres esta página.");
-        return;
+        return true;
       }
       const response = await fetch("/api/bookings/checkout", {
         method: "POST",
@@ -532,6 +568,7 @@ export function CartCheckout({
           <label className="check-row liability-check">
             <input
               type="checkbox"
+              name="liabilityAccepted"
               checked={acceptedLiability}
               onChange={(e) => setAcceptedLiability(e.target.checked)}
             />
