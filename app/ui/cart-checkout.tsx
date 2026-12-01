@@ -381,10 +381,11 @@ export function CartCheckout({
       </section>
       <aside className="cart-summary">
         <h2>Confirmar pedido</h2>
-        <div className="coupon-box">
-          <label>Cupón de descuento</label>
+        <details className="coupon-box">
+          <summary>¿Tienes un cupón?</summary>
           <div>
             <input
+              aria-label="Código de descuento"
               value={couponCode}
               onChange={(event) => {
                 setCouponCode(event.target.value.toUpperCase());
@@ -397,11 +398,11 @@ export function CartCheckout({
             </button>
           </div>
           {couponStatus && (
-            <p className={coupon ? "coupon-success" : "coupon-error"}>
+            <p className={coupon ? "coupon-success" : "coupon-error"} role="status">
               {couponStatus}
             </p>
           )}
-        </div>
+        </details>
         <div className="cart-totals">
           <p>
             <span>Subtotal</span>
