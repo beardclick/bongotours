@@ -6,7 +6,6 @@ import { SiteLink as Link } from "./site-link";
 import { TurnstileWidget } from "./turnstile-widget";
 type Method = "cash" | "paguelo" | "paypal" | "yappy";
 type YappyButton = HTMLElement & {
-  isButtonLoading?: boolean;
   eventPayment?: (params: { transactionId: string; documentName: string; token: string }) => void;
 };
 type AppliedCoupon = {
@@ -52,6 +51,7 @@ export function CartCheckout({
   const [waiverOpen, setWaiverOpen] = useState(false);
   const yappyMount=useRef<HTMLDivElement|null>(null);
   const yappySubmitting = useRef(false);
+  const [yappyButtonVersion, setYappyButtonVersion] = useState(0);
   useEffect(()=>{
     const mount=yappyMount.current;if(!mount)return;mount.replaceChildren();
     if(payMethod!=='yappy')return;
@@ -68,13 +68,14 @@ export function CartCheckout({
         form.requestSubmit();
         return;
       }
-      queueMicrotask(() => { button.isButtonLoading = false; });
+      // The SDK locks its internal button after eventClick, even if submission stops.
+      setYappyButtonVersion((version) => version + 1);
     };
     const onSuccess=()=>{try{const pending=JSON.parse(sessionStorage.getItem('bongo-pending-yappy')||'null');if(pending?.orderId)window.location.assign(`/orden/pago-yappy?orderId=${encodeURIComponent(pending.orderId)}`)}catch{}};
     const onError=()=>setStatus('Yappy no pudo completar el pago. Puedes intentarlo de nuevo o elegir otro método.');
     button.addEventListener('eventClick',onClick);button.addEventListener('eventSuccess',onSuccess);button.addEventListener('eventError',onError);mount.append(button);
     return()=>{button.removeEventListener('eventClick',onClick);button.removeEventListener('eventSuccess',onSuccess);button.removeEventListener('eventError',onError);button.remove()};
-  },[payMethod,yappySdkUrl]);
+  },[payMethod,yappySdkUrl,yappyButtonVersion]);
   useEffect(() => {
     try{const draft=JSON.parse(sessionStorage.getItem('bongo-checkout-draft')||'null');if(draft){setCheckoutName(draft.name||customer?.fullName||'');setCheckoutPhone(draft.phone||customer?.phone||'');setCheckoutEmail(customer?.email||draft.email||'');if(paymentMethods[draft.method as Method])setPayMethod(draft.method);setCouponCode(draft.couponCode||'');}}catch{}
     try {
@@ -163,7 +164,9 @@ export function CartCheckout({
     } finally {
       if (yappyButton) {
         yappySubmitting.current = false;
-        if (!paymentOpened) yappyButton.isButtonLoading = false;
+        if (!paymentOpened && yappyButton.isConnected) {
+          setYappyButtonVersion((version) => version + 1);
+        }
       }
     }
   }
