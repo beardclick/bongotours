@@ -18,6 +18,7 @@ type Receipt = {
 function paymentLabel(method: unknown) {
   if (method === 'paypal') return 'PayPal';
   if (method === 'paguelo') return 'Tarjeta · Paguelo Fácil';
+  if (method === 'yappy') return 'Yappy';
   return 'Contra entrega · Efectivo';
 }
 

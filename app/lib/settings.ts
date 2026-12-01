@@ -1,13 +1,14 @@
 import { ensureDatabase } from '../../db/runtime';
+import { yappyConfigured } from './yappy';
 
-export type PaymentMethods = {cash:boolean;paguelo:boolean;paypal:boolean};
+export type PaymentMethods = {cash:boolean;paguelo:boolean;paypal:boolean;yappy:boolean};
 export type FooterLogo = {id:string;label:string;image:string;alt:string;link:string;enabled:boolean};
 export const defaultFooterLogos:FooterLogo[]=[
   {id:'sello-anfitrion',label:'Sello Anfitrión',image:'/images/anfitrion.png',alt:'Sello Anfitrión',link:'',enabled:true},
   {id:'visit-panama',label:'Visit Panamá',image:'/images/visit_panama.png',alt:'Visit Panamá',link:'https://www.visitpanama.com/',enabled:true},
   {id:'payment-methods',label:'Métodos de pago',image:'/images/visa-mc-clave-300x67.png',alt:'Visa, Mastercard y Clave',link:'',enabled:true},
 ];
-export const defaultPaymentMethods:PaymentMethods = {cash:true,paguelo:true,paypal:true};
+export const defaultPaymentMethods:PaymentMethods = {cash:true,paguelo:true,paypal:true,yappy:false};
 
 export async function getPaymentMethods():Promise<PaymentMethods>{
   try{
@@ -15,13 +16,13 @@ export async function getPaymentMethods():Promise<PaymentMethods>{
     const row=await db.prepare('SELECT value FROM settings WHERE key=?').bind('payment_methods').first<{value:string}>();
     if(!row)return defaultPaymentMethods;
     const parsed=JSON.parse(row.value) as Partial<PaymentMethods>;
-    return {cash:parsed.cash!==false,paguelo:parsed.paguelo!==false,paypal:parsed.paypal!==false};
+    return {cash:parsed.cash!==false,paguelo:parsed.paguelo!==false,paypal:parsed.paypal!==false,yappy:parsed.yappy===true&&yappyConfigured()};
   }catch{return defaultPaymentMethods;}
 }
 
 export async function setPaymentMethods(methods:PaymentMethods):Promise<void>{
   const db=await ensureDatabase();
-  await db.prepare(`INSERT INTO settings (key,value,updated_at) VALUES ('payment_methods',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at`).bind(JSON.stringify({cash:Boolean(methods.cash),paguelo:Boolean(methods.paguelo),paypal:Boolean(methods.paypal)}),new Date().toISOString()).run();
+  await db.prepare(`INSERT INTO settings (key,value,updated_at) VALUES ('payment_methods',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at`).bind(JSON.stringify({cash:Boolean(methods.cash),paguelo:Boolean(methods.paguelo),paypal:Boolean(methods.paypal),yappy:Boolean(methods.yappy)}),new Date().toISOString()).run();
 }
 
 export const defaultShareImage='/og.png';

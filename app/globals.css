@@ -529,6 +529,8 @@ img.featured-badge__icon{width:14px;height:14px;object-fit:contain;display:block
 .pay-method.is-active{border-color:var(--green);background:#f0f7f2}
 .pay-method input{width:18px;height:18px;flex:0 0 18px;margin:0;accent-color:var(--green)}
 .pay-method small{color:var(--muted);font-weight:600;font-size:11px;white-space:nowrap}
+.yappy-button-mount{display:flex;justify-content:center;margin:12px 0;min-height:48px}
+.yappy-button-mount btn-yappy{display:block;max-width:360px;width:100%}
 .card-fields{display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:12px;background:#fafcfa;margin-bottom:14px}
 .card-row{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .card-row--2{grid-template-columns:1fr 1fr}

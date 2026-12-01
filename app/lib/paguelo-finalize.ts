@@ -9,9 +9,9 @@ type PendingItem={tourSlug?:unknown;tourName?:unknown;tourDate?:unknown;quantity
 type PendingPayload={contact:Record<string,unknown>;items:PendingItem[];subtotal:number;discount:number;total:number;couponCode?:string;checkoutKey?:string};
 const money=(n:number)=>Math.round((n+Number.EPSILON)*100)/100;
 
-export async function finalizePagueloOrder(checkoutKey:string,paymentReference:string,confirmed=false){
+export async function finalizePagueloOrder(checkoutKey:string,paymentReference:string,confirmed=false,provider:'paguelo'|'yappy'='paguelo'){
   const db=await ensureDatabase();await ensureCouponSchema(db);
-  const pendingRow=await db.prepare('SELECT payload FROM pending_payments WHERE provider=? AND reference=?').bind('paguelo',checkoutKey).first<{payload:string}>();
+  const pendingRow=await db.prepare('SELECT payload FROM pending_payments WHERE provider=? AND reference=?').bind(provider,checkoutKey).first<{payload:string}>();
   if(!pendingRow)return{ok:false as const,error:'No encontramos los datos del pedido. Inicia el pago de nuevo.',status:404};
   let payload:PendingPayload;
   try{payload=JSON.parse(pendingRow.payload) as PendingPayload;}catch{return{ok:false as const,error:'Los datos del pedido están dañados.',status:400};}
@@ -26,13 +26,13 @@ export async function finalizePagueloOrder(checkoutKey:string,paymentReference:s
       const now=new Date().toISOString();
       const statements=[];
       for(const row of previous.results as BookingRow[]){
-        if(row.status==='confirmed')continue;
+        if(row.status==='completed'||row.status==='confirmed')continue;
         statements.push(db.prepare(`UPDATE bookings SET status='completed',updated_at=? WHERE reference=?`).bind(now,row.reference));
         statements.push(db.prepare(`INSERT INTO booking_status_history (booking_reference,status,note,changed_by,created_at) VALUES (?,'completed','Pago aprobado por Paguelo Fácil (webhook)',?,?)`).bind(row.reference,String(contact.email),now));
       }
       if(statements.length)await db.batch(statements);
     }
-    await db.prepare(`UPDATE pending_payments SET status='completed' WHERE provider='paguelo' AND reference=?`).bind(checkoutKey).run();
+    await db.prepare(`UPDATE pending_payments SET status='completed' WHERE provider=? AND reference=?`).bind(provider,checkoutKey).run();
     const updated=await db.prepare('SELECT * FROM bookings WHERE checkout_key=? ORDER BY id').bind(key).all();
     return{ok:true as const,orders:updated.results as BookingRow[],recovered:true,contact,items,total,subtotal:payload.subtotal,discount:payload.discount,couponCode:payload.couponCode};
   }
@@ -46,11 +46,12 @@ export async function finalizePagueloOrder(checkoutKey:string,paymentReference:s
   let allocated=0;const eligibleIndexes=coupon?items.map((item,index)=>coupon.eligibleSlugs.has(String(item.tourSlug??''))?index:-1).filter(i=>i>=0):[];const lastEligible=eligibleIndexes.at(-1);
   const records=items.map((item,index)=>{const slug=String(item.tourSlug??'');if(!slug||!item.tourDate||!item.quantity||!item.priceMode)throw new Error('Uno de los productos pagados está incompleto.');const eligible=Boolean(coupon?.eligibleSlugs.has(slug));const itemDiscount=!coupon||!eligible?0:index===lastEligible?money(paidDiscount-allocated):money(paidDiscount*(Number(item.total)/coupon.eligibleSubtotal));allocated=money(allocated+itemDiscount);return{tourSlug:slug,tourDate:String(item.tourDate),quantity:Math.max(1,Number(item.quantity)),priceMode:String(item.priceMode),unitTotal:Math.max(0,Number(item.total||0)),discount:itemDiscount,total:money(Math.max(0,Number(item.total||0))-itemDiscount),reference:`BO-${Date.now().toString(36).toUpperCase()}-${crypto.randomUUID().slice(0,4).toUpperCase()}`};});
   const status=confirmed?'completed':'pending';
-  const note=confirmed?'Pago aprobado por Paguelo Fácil (webhook)':'Pago con tarjeta (Paguelo) — pendiente de verificación';
+  const providerName=provider==='yappy'?'Yappy':'Paguelo Fácil';
+  const note=confirmed?`Pago aprobado por ${providerName} (IPN)`:`Pago con tarjeta (${providerName}) — pendiente de verificación`;
   const statements=[];
-  for(const r of records){statements.push(db.prepare(`INSERT INTO bookings (reference,user_id,tour_slug,customer_name,email,phone,tour_date,quantity,price_mode,total,payment_method,payment_reference,coupon_code,discount_amount,cart_subtotal,checkout_key,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(r.reference,user?.userId??null,r.tourSlug,String(contact.customerName),email,String(contact.phone),r.tourDate,r.quantity,r.priceMode,r.total,'paguelo',paymentReference,couponCode||null,r.discount,cartSubtotal,key,status,now,now));statements.push(db.prepare(`INSERT INTO booking_status_history (booking_reference,status,note,changed_by,created_at) VALUES (?,?,?,?,?)`).bind(r.reference,status,note,email,now));}
+  for(const r of records){statements.push(db.prepare(`INSERT INTO bookings (reference,user_id,tour_slug,customer_name,email,phone,tour_date,quantity,price_mode,total,payment_method,payment_reference,coupon_code,discount_amount,cart_subtotal,checkout_key,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(r.reference,user?.userId??null,r.tourSlug,String(contact.customerName),email,String(contact.phone),r.tourDate,r.quantity,r.priceMode,r.total,provider,paymentReference,couponCode||null,r.discount,cartSubtotal,key,status,now,now));statements.push(db.prepare(`INSERT INTO booking_status_history (booking_reference,status,note,changed_by,created_at) VALUES (?,?,?,?,?)`).bind(r.reference,status,note,email,now));}
   if(coupon&&records[0])statements.push(db.prepare(`INSERT OR IGNORE INTO coupon_redemptions (coupon_id,checkout_key,booking_reference,user_id,email,discount_amount,created_at) VALUES (?,?,?,?,?,?,?)`).bind(coupon.coupon.id,key,records[0].reference,user?.userId??null,email,paidDiscount,now));
-  statements.push(db.prepare(`UPDATE pending_payments SET status='completed' WHERE provider='paguelo' AND reference=?`).bind(checkoutKey));
+  statements.push(db.prepare(`UPDATE pending_payments SET status='completed' WHERE provider=? AND reference=?`).bind(provider,checkoutKey));
   await db.batch(statements);
   const saved=await db.prepare('SELECT * FROM bookings WHERE checkout_key=? AND email=? ORDER BY id').bind(key,email).all();
   const orders=saved.results as BookingRow[];

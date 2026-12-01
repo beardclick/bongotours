@@ -1,27 +1,35 @@
 "use client";
 import { displayDate } from '../lib/display-date';
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { CART_KEY, type CartItem } from "./booking-widget";
 import { SiteLink as Link } from "./site-link";
 import { TurnstileWidget } from "./turnstile-widget";
-type Method = "cash" | "paguelo" | "paypal";
+type Method = "cash" | "paguelo" | "paypal" | "yappy";
 type AppliedCoupon = {
   code: string;
   discount: number;
   subtotal: number;
   total: number;
 };
+let yappySdkPromise:Promise<void>|null=null;
+function loadYappySdk(src:string){
+  if(customElements.get('btn-yappy'))return Promise.resolve();
+  if(!yappySdkPromise)yappySdkPromise=new Promise<void>((resolve,reject)=>{const script=document.createElement('script');script.type='module';script.src=src;script.onload=()=>resolve();script.onerror=()=>{yappySdkPromise=null;reject(new Error('No se pudo cargar el botón de Yappy.'))};document.head.append(script)});
+  return yappySdkPromise;
+}
 export function CartCheckout({
   isLoggedIn = false,
   customer,
   turnstileSiteKey,
-  paymentMethods = { cash: true, paguelo: true, paypal: true },
+  yappySdkUrl,
+  paymentMethods = { cash: true, paguelo: true, paypal: true, yappy: false },
   liabilityWaiver = "",
 }: {
   isLoggedIn?: boolean;
   customer?: { fullName?: string; email?: string; phone?: string };
   turnstileSiteKey: string;
-  paymentMethods?: { cash: boolean; paguelo: boolean; paypal: boolean };
+  yappySdkUrl: string;
+  paymentMethods?: { cash: boolean; paguelo: boolean; paypal: boolean; yappy: boolean };
   liabilityWaiver?: string;
 }) {
   const [items, setItems] = useState<CartItem[]>([]);
@@ -38,6 +46,18 @@ export function CartCheckout({
   const [challengeKey, setChallengeKey] = useState(0);
   const [acceptedLiability, setAcceptedLiability] = useState(false);
   const [waiverOpen, setWaiverOpen] = useState(false);
+  const yappyMount=useRef<HTMLDivElement|null>(null);
+  useEffect(()=>{
+    const mount=yappyMount.current;if(!mount)return;mount.replaceChildren();
+    if(payMethod!=='yappy')return;
+    void loadYappySdk(yappySdkUrl).catch(error=>setStatus(error instanceof Error?error.message:'No se pudo cargar Yappy.'));
+    const button=document.createElement('btn-yappy');button.setAttribute('theme','blue');button.setAttribute('rounded','true');
+    const onClick=()=>{const form=mount.closest('form');if(form instanceof HTMLFormElement)form.requestSubmit()};
+    const onSuccess=()=>{try{const pending=JSON.parse(sessionStorage.getItem('bongo-pending-yappy')||'null');if(pending?.orderId)window.location.assign(`/orden/pago-yappy?orderId=${encodeURIComponent(pending.orderId)}`)}catch{}};
+    const onError=()=>setStatus('Yappy no pudo completar el pago. Puedes intentarlo de nuevo o elegir otro método.');
+    button.addEventListener('eventClick',onClick);button.addEventListener('eventSuccess',onSuccess);button.addEventListener('eventError',onError);mount.append(button);
+    return()=>{button.removeEventListener('eventClick',onClick);button.removeEventListener('eventSuccess',onSuccess);button.removeEventListener('eventError',onError);button.remove()};
+  },[payMethod,yappySdkUrl]);
   useEffect(() => {
     try{const draft=JSON.parse(sessionStorage.getItem('bongo-checkout-draft')||'null');if(draft){setCheckoutName(draft.name||customer?.fullName||'');setCheckoutPhone(draft.phone||customer?.phone||'');setCheckoutEmail(customer?.email||draft.email||'');if(paymentMethods[draft.method as Method])setPayMethod(draft.method);setCouponCode(draft.couponCode||'');}}catch{}
     try {
@@ -50,7 +70,8 @@ export function CartCheckout({
     setHasPending(
       Boolean(
         sessionStorage.getItem("bongo-pending-payment") ||
-        sessionStorage.getItem("bongo-pending-paypal"),
+        sessionStorage.getItem("bongo-pending-paypal") ||
+        sessionStorage.getItem("bongo-pending-yappy"),
       ),
     );
     setReady(true);
@@ -240,6 +261,25 @@ export function CartCheckout({
           return;
         }
         window.location.assign(data.url);
+        return;
+      }
+      if (payMethod === "yappy") {
+        sessionStorage.setItem("bongo-pending-yappy", JSON.stringify(pending));
+        const response = await fetch("/api/payments/yappy", {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ contact: pending.contact, items: compactItems, couponCode: pending.couponCode, checkoutKey: pending.checkoutKey, turnstileToken, liabilityAccepted: true }),
+        });
+        const data = await response.json() as { success?: boolean; orderId?:string; sdkUrl?:string; body?: { transactionId?: string; documentName?: string; token?: string }; message?: string };
+        const button = document.querySelector("btn-yappy") as (HTMLElement & { eventPayment?: (params: { transactionId: string; documentName: string; token: string }) => void }) | null;
+        if (!response.ok || !data.success || !data.orderId || !data.sdkUrl || !data.body?.transactionId || !data.body.documentName || !data.body.token || !button) {
+          sessionStorage.removeItem("bongo-pending-yappy"); setStatus(data.message || "No se pudo iniciar Yappy. Intenta de nuevo."); setChallengeKey((key) => key + 1); return;
+        }
+        await loadYappySdk(data.sdkUrl);
+        const readyButton=document.querySelector("btn-yappy") as (HTMLElement & { eventPayment?: (params: { transactionId: string; documentName: string; token: string }) => void }) | null;
+        if(!readyButton?.eventPayment)throw new Error('El botón de Yappy no quedó listo. Vuelve a intentarlo.');
+        sessionStorage.setItem("bongo-pending-yappy",JSON.stringify({...pending,orderId:data.orderId}));
+        readyButton.eventPayment({ transactionId: data.body.transactionId, documentName: data.body.documentName, token: data.body.token });
+        setStatus("Aprueba el pago desde tu aplicación Yappy. No cierres esta página.");
         return;
       }
       const response = await fetch("/api/bookings/checkout", {
@@ -480,6 +520,7 @@ export function CartCheckout({
                 </span>
               </label>
             )}
+            {paymentMethods.yappy && <label className={`pay-method${payMethod === "yappy" ? " is-active" : ""}`}><input type="radio" name="payMethod" checked={payMethod === "yappy"} onChange={() => setPayMethod("yappy")} /><span>Yappy <small>Pago móvil</small></span></label>}
           </div>
           <label className="check-row liability-check">
             <input
@@ -545,10 +586,11 @@ export function CartCheckout({
               action="checkout"
             />
           )}
-          <button className="button button--primary full" type="submit">
+          {payMethod === "yappy" && <div ref={yappyMount} className="yappy-button-mount" />}
+          <button className="button button--primary full" type="submit" disabled={payMethod === "yappy"}>
             {payMethod === "cash"
               ? "Confirmar pedido"
-              : "Continuar con PayPal o tarjeta"}{" "}
+              : payMethod === "yappy" ? "Usa el botón Yappy para pagar" : "Continuar con PayPal o tarjeta"}{" "}
             <b>→</b>
           </button>
           <a

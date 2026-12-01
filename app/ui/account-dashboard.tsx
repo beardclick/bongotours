@@ -5,7 +5,7 @@ import { SiteLink as Link } from './site-link';
 import { LogoutLink } from './logout-link';
 type Props={user:{displayName:string;email:string;fullName:string};profile:Record<string,unknown>;bookings:Array<Record<string,unknown>>;signOutPath:string};
 const labels:Record<string,string>={pending:'Pendiente',confirmed:'Confirmado',completed:'Completado',cancelled:'Cancelado',cancellation_requested:'Cancelación solicitada'};
-const payLabels:Record<string,string>={cash:'Efectivo',paguelo:'Tarjeta (Paguelo Fácil)',paypal:'PayPal'};
+const payLabels:Record<string,string>={cash:'Efectivo',paguelo:'Tarjeta (Paguelo Fácil)',paypal:'PayPal',yappy:'Yappy'};
 export function AccountDashboard({user,profile,bookings:initialBookings,signOutPath}:Props){
   const [tab,setTab]=useState<'orders'|'profile'|'settings'|'payments'>('orders');
   const [message,setMessage]=useState('');
