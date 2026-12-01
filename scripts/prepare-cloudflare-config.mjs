@@ -18,6 +18,8 @@ config.vars={
   MAIL_FROM:'Bongo Outdoors <reservas@bongoutdoors.com>',
   NEXT_PUBLIC_GA_ID:'G-8WQ9FBYXE7',
   NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION:'googlef60a0889e0d7b206',
+  YAPPY_MODE:'sandbox',
+  YAPPY_MERCHANT_ID:'3a700b8b-da33-49cd-9907-590619be8f08',
 };
 await writeFile(target,`${JSON.stringify(config,null,2)}\n`);
 console.log('Configuración de Cloudflare preparada.');
