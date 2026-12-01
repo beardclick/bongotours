@@ -587,13 +587,14 @@ export function CartCheckout({
               action="checkout"
             />
           )}
-          {payMethod === "yappy" && <div ref={yappyMount} className="yappy-button-mount" />}
-          <button className="button button--primary full" type="submit" disabled={payMethod === "yappy"}>
-            {payMethod === "cash"
-              ? "Confirmar pedido"
-              : payMethod === "yappy" ? "Usa el botón Yappy para pagar" : "Continuar con PayPal o tarjeta"}{" "}
-            <b>→</b>
-          </button>
+          {payMethod === "yappy" ? (
+            <div ref={yappyMount} className="yappy-button-mount" />
+          ) : (
+            <button className="button button--primary full" type="submit">
+              {payMethod === "cash" ? "Confirmar pedido" : "Continuar con PayPal o tarjeta"}{" "}
+              <b>→</b>
+            </button>
+          )}
           <a
             className="button button--whatsapp full"
             target="_blank"
