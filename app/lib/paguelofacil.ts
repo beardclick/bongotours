@@ -21,9 +21,13 @@ export async function getPagueloTransaction(reference: string) {
     cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(10000),
   });
   if (!response.ok) throw new Error('No se pudo consultar el pago con Páguelo Fácil.');
-  const result = await response.json() as { success?: boolean; data?: Record<string, unknown>[] };
+  const result = await response.json() as { success?: boolean; data?: Record<string, unknown>[]; headerStatus?: { code?: number | string } };
+  if (String(result.headerStatus?.code) === '410') {
+    throw new Error('Páguelo Fácil rechazó la credencial de consulta del comercio (410).');
+  }
   if (result.success === false || !Array.isArray(result.data)) {
-    throw new Error('Páguelo Fácil no devolvió la información de la transacción.');
+    const code = String(result.headerStatus?.code ?? '');
+    throw new Error(`Páguelo Fácil no devolvió la información de la transacción${/^\d{3}$/.test(code) ? ` (${code})` : ''}.`);
   }
   return result.data.map(pagueloTransactionFields).find((row) => row.get('codoper') === reference) ?? null;
 }
