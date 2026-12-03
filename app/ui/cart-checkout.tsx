@@ -254,12 +254,16 @@ export function CartCheckout({
           success?: boolean;
           url?: string;
           message?: string;
+          checkoutKey?: string;
         };
         if (!response.ok || !data.success || !data.url) {
           sessionStorage.removeItem("bongo-pending-payment");
           setStatus(data.message || "No se pudo iniciar el pago.");
           setChallengeKey((key) => key + 1);
           return;
+        }
+        if (data.checkoutKey) {
+          sessionStorage.setItem('bongo-pending-payment', JSON.stringify({ ...pending, checkoutKey: data.checkoutKey }));
         }
         window.location.assign(data.url);
         return;

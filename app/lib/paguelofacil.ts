@@ -1,6 +1,32 @@
 import { env } from 'cloudflare:workers';
 function runtimeValue(key:string){return String((env as unknown as Record<string,unknown>)[key]??'').trim()}
 const baseUrl=()=>runtimeValue('PAGUELO_ENV')==='production'?'https://secure.paguelofacil.com':'https://sandbox.paguelofacil.com';
+export const pagueloDescription = (checkoutKey: string) => `Reserva Bongo Outdoors | ${checkoutKey}`;
+
+export function pagueloTransactionFields(data: Record<string, unknown>) {
+  return new Map(Object.entries(data).map(([key, value]) => [key.toLowerCase(), String(value ?? '').trim()]));
+}
+
+export async function getPagueloTransaction(reference: string) {
+  if (!/^[a-z0-9_-]{1,100}$/i.test(reference)) return null;
+  const token = runtimeValue('PAGUELO_TOKEN');
+  if (!token) throw new Error('La consulta de Páguelo Fácil no está configurada.');
+  const host = runtimeValue('PAGUELO_ENV') === 'production'
+    ? 'https://admin.paguelofacil.com'
+    : 'https://sandbox.paguelofacil.com';
+  const url = new URL('/PFManagementServices/api/v1/MerchantTransactions', host);
+  url.searchParams.set('filter', `codOper::${reference}`);
+  const response = await fetch(url, {
+    headers: { Authorization: token, Accept: 'application/json' },
+    cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) throw new Error('No se pudo consultar el pago con Páguelo Fácil.');
+  const result = await response.json() as { success?: boolean; data?: Record<string, unknown>[] };
+  if (result.success === false || !Array.isArray(result.data)) {
+    throw new Error('Páguelo Fácil no devolvió la información de la transacción.');
+  }
+  return result.data.map(pagueloTransactionFields).find((row) => row.get('codoper') === reference) ?? null;
+}
 function hexEncode(value:string){return value.split('').map(c=>c.charCodeAt(0).toString(16).padStart(2,'0').toUpperCase()).join('')}
 export type PagueloLink={success:boolean;url?:string;code?:string;message?:string};
 export async function pagueloCreateLink(p:{amount:number;description:string;returnUrl:string;parm1?:string}):Promise<PagueloLink>{
