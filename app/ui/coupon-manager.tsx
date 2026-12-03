@@ -1,4 +1,5 @@
 'use client';
+import { PaginatedItems } from './admin-pagination';
 
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 
@@ -155,7 +156,7 @@ export function CouponManager() {
 
   return <section className="admin-list">
     <div className="admin-list__head"><div><h2>Cupones</h2><p>Descuentos porcentuales o fijos con reglas por fecha, producto y usuario.</p></div><button className="button button--primary button--small" onClick={() => setSelected(null)}>+ Crear cupón</button></div>
-    <div className="coupon-list">{rows.length ? rows.map(row => <article key={row.id}><div><b>{row.code}</b><span>{row.discount_type === 'percentage' ? `${row.amount}%` : `$${Number(row.amount).toFixed(2)}`} · {row.active ? 'Activo' : 'Inactivo'}</span></div><small>{Number(row.usage_count || 0)} usos</small><div className="admin-row-actions"><button onClick={() => setSelected(row)}>Ver / editar</button><button className="danger" onClick={() => void remove(row)}>Borrar</button></div></article>) : <div className="admin-empty"><span>%</span><p>Todavía no hay cupones.</p></div>}</div>
+    <PaginatedItems className="coupon-list">{rows.length ? rows.map(row => <article key={row.id}><div><b>{row.code}</b><span>{row.discount_type === 'percentage' ? `${row.amount}%` : `$${Number(row.amount).toFixed(2)}`} · {row.active ? 'Activo' : 'Inactivo'}</span></div><small>{Number(row.usage_count || 0)} usos</small><div className="admin-row-actions"><button onClick={() => setSelected(row)}>Ver / editar</button><button className="danger" onClick={() => void remove(row)}>Borrar</button></div></article>) : <div className="admin-empty"><span>%</span><p>Todavía no hay cupones.</p></div>}</PaginatedItems>
     <p className="admin-message">{status}</p>
   </section>;
 }

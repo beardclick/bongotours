@@ -641,7 +641,7 @@ export function CartCheckout({
             <div ref={yappyMount} className="yappy-button-mount" />
           ) : (
             <button className="button button--primary full" type="submit">
-              {payMethod === "cash" ? "Confirmar pedido" : "Continuar con PayPal o tarjeta"}{" "}
+              {payMethod === "cash" ? "Confirmar pedido" : payMethod === "paguelo" ? "Pagar con tarjeta" : "Continuar con PayPal"}{" "}
               <b>→</b>
             </button>
           )}
