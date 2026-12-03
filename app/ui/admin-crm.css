@@ -99,6 +99,8 @@
 .crm-menu__head{flex-wrap:wrap}
 .crm-menu__head .crm-account-email{flex-basis:100%;min-width:0;overflow-wrap:anywhere;font-size:12px;line-height:1.5;color:var(--crm-muted)}
 .crm .admin-content-rows .crm-tour-price{font-size:14px;font-weight:700;color:var(--crm-primary)}
+.crm .admin-content-rows .crm-content-title{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;min-width:0}
+.crm .admin-content-rows .crm-content-title .crm-tour-price{display:inline;margin:0;line-height:1.5}
 .crm-editor-tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px}
 .crm-editor-tabs button{border:1px solid var(--crm-line);border-radius:8px;padding:10px 14px;background:#fff;color:var(--crm-text);font:inherit;cursor:pointer}
 .crm-editor-tabs button[aria-selected=true]{background:var(--crm-primary);color:#fff;border-color:var(--crm-primary)}
