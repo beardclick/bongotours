@@ -18,7 +18,7 @@ export async function getPagueloTransaction(reference: string) {
   url.searchParams.set('filter', `codOper::${reference}`);
   const response = await fetch(url, {
     headers: { Authorization: token, Accept: 'application/json' },
-    cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(10000),
+    cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(10000),
   });
   if (!response.ok) throw new Error('No se pudo consultar el pago con Páguelo Fácil.');
   const result = await response.json() as { success?: boolean; data?: Record<string, unknown>[] };
