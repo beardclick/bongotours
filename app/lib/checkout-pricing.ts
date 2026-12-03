@@ -1,5 +1,6 @@
 import { ensureDatabase } from '../../db/runtime';
 import { tours as demoTours } from '../data';
+import { assertTourAvailable } from './tour-availability';
 
 export type CheckoutItemInput={tourSlug:unknown;tourDate:unknown;quantity:unknown;priceMode:unknown};
 export type PricedCheckoutItem={tourSlug:string;tourName:string;tourDate:string;quantity:number;priceMode:'person'|'group';unitPrice:number;total:number};
@@ -31,6 +32,7 @@ export async function priceCheckoutItem(input:CheckoutItemInput):Promise<PricedC
   if(priceMode!=='person'&&priceMode!=='group')throw new Error('La modalidad de precio no es válida.');
   const tour=await findPricing(tourSlug);
   if(!tour)throw new Error('El tour ya no está disponible.');
+  await assertTourAvailable(tourSlug,tourDate);
   if(tour.price_on_request)throw new Error('Este tour requiere confirmar el precio por WhatsApp.');
   if(quantity<minPeople(tour.capacity))throw new Error(`Este tour requiere un mínimo de ${minPeople(tour.capacity)} personas.`);
   const officialType=tour.price_type==='group'?'group':tour.price_type==='both'?priceMode:'person';
